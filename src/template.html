@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Парковка</title>
+<meta name="claude:search" content="Мобильная карта резидентской парковки в Белграде. Показывает зоны 1.2 и Б.1, текущее местоположение и крупный статус: можно ли бесплатно поставить машину. Можно нажать на любую точку карты, чтобы проверить её заранее. Минималистичная полноэкранная карта с плашкой статуса внизу.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Парковка">
+<meta name="theme-color" content="#eef0f2">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{color-scheme:light;--ink:#172433;--mute:#5d6b7a;--line:rgba(23,36,51,.12);--red:#d93a3a;--slate:#5b6b7e;--blue:#2f6fde}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{font:16px/1.4 Onest,system-ui,-apple-system,sans-serif;color:var(--ink);background:#eef0f2;overflow:hidden}
+#map{position:fixed;left:0;right:0;top:0;height:100%;min-height:calc(100vh + env(safe-area-inset-top));background:#eef0f2}
+.leaflet-tile-pane{filter:saturate(.3) brightness(1.05) contrast(.92)}
+.leaflet-container{font:12px Onest,system-ui,sans-serif;background:#eef0f2}
+.leaflet-control-attribution{background:rgba(255,255,255,.7)!important;border-radius:8px 0 0 0;color:var(--mute)!important}
+.leaflet-control-attribution a{color:var(--mute)!important}
+#legend{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;display:flex;flex-wrap:wrap;gap:6px;z-index:500;pointer-events:none}
+.tag{display:flex;align-items:center;gap:7px;padding:7px 11px 7px 9px;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 1px 2px rgba(23,36,51,.12),0 0 0 1px var(--line);font-weight:700;font-size:14px;letter-spacing:.01em}
+.sw{flex:none;width:12px;height:12px;border-radius:4px}
+.ln{display:inline-block;flex:none;width:18px;height:4px;border-radius:2px;background:linear-gradient(90deg,#d93a3a 50%,#2a8fd6 50%)}
+.ln.no{height:0;border-top:3px dotted #5d6b7a;background:none;border-radius:0}
+.tag.lines{font-weight:500;gap:6px}
+#tools{position:fixed;right:12px;top:var(--tools-top,50%);display:grid;gap:10px;z-index:700}
+.fab{width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;background:#fff;color:var(--ink);box-shadow:0 2px 8px rgba(23,36,51,.18),0 0 0 1px var(--line);cursor:pointer}
+.fab svg{width:22px;height:22px}
+.fab:focus-visible,#back:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.fab.on{color:var(--blue)}
+#sheet{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);z-index:600;border-radius:24px;padding:18px 20px 16px;background:#fff;box-shadow:0 10px 30px rgba(23,36,51,.18),0 0 0 1px var(--line);transition:background-color .25s,color .25s;--dot:#9aa5b1}
+#sheet.ok{background:#e6f5ee;color:#0d5c3d;--dot:#1e9e6a}
+#sheet.warn{background:#fff3d3;color:#6e4d00;--dot:#e0a100}
+#sheet.no{background:#fde9e8;color:#8f1d1d;--dot:#d93a3a}
+#where{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;font-weight:500;opacity:.75;margin-bottom:6px}
+#where span{display:flex;align-items:center;gap:8px}
+#where i{width:8px;height:8px;border-radius:50%;background:var(--dot)}
+#back{font:inherit;font-weight:700;font-size:13px;border:0;background:none;color:inherit;padding:6px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+#title{font-size:clamp(28px,8vw,36px);font-weight:700;line-height:1.04;letter-spacing:-.02em}
+#sub{margin-top:6px;font-size:15px;line-height:1.35}
+#note{margin-top:12px;padding-top:10px;border-top:1px solid currentColor;border-color:color-mix(in srgb,currentColor 15%,transparent);font-size:12px;opacity:.6}
+.me-halo{animation:halo 2.4s ease-out infinite;transform-origin:center;transform-box:fill-box}
+@keyframes halo{0%{opacity:.45;transform:scale(.6)}100%{opacity:0;transform:scale(1.8)}}
+@media(prefers-reduced-motion:reduce){.me-halo{animation:none;opacity:.25}#sheet{transition:none}}
+@media(min-width:700px){#sheet{left:auto;width:400px;right:16px}}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Карта зон парковки"></div>
+<div id="legend" aria-label="Зоны">
+<div class="tag"><i class="sw" style="background:var(--red)"></i>1.2</div>
+<div class="tag"><i class="sw" style="background:rgba(59,163,240,.35);box-shadow:inset 0 0 0 2px #2a8fd6"></i>Б.1</div>
+<div class="tag lines"><i class="ln"></i>граница можно<i class="ln no" style="margin-left:6px"></i>нельзя</div>
+</div>
+<div id="tools">
+<button class="fab" id="layer" type="button" aria-label="Сменить подложку карты" title="Подложка"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 13 10 5 10-5"/></svg></button>
+<button class="fab" id="me" type="button" aria-label="Показать, где я" title="Где я"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</div>
+<section id="sheet" aria-live="polite">
+<div id="where"><span><i></i><b id="src">Ищу, где ты</b></span><button id="back" type="button" hidden>К моему месту</button></div>
+<div id="title">Секунду…</div>
+<div id="sub">Разреши доступ к геопозиции, когда браузер спросит</div>
+<div id="note">Только зоны. Знаки, часы и запреты на месте важнее. Версия __BUILD__</div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const ZONES=__ZONES__;
+const BASEMAP="data:image/jpeg;base64,__BASEMAP__";
+const BASE_BOUNDS=__BOUNDS__;
+const EDGE_M=12;
+
+const lat0=44.82,ML=111320,MO=111320*Math.cos(lat0*Math.PI/180);
+const xy=(lat,lon)=>[(lon-20.46)*MO,(lat-lat0)*ML];
+const zones=[],edges=[];
+for(const f of ZONES.features){
+  const g=f.geometry,p=f.properties;
+  if(p.kind==='zone'){
+    const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+    for(const poly of polys)zones.push({zone:p.zone,ring:poly[0].map(c=>xy(c[1],c[0]))});
+  }else{
+    edges.push({street:p.street,inc:p.included,zone:p.zone,note:p.note||'',pts:g.coordinates.map(c=>xy(c[1],c[0]))});
+  }
+}
+function inRing(pt,r){let ins=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const[xi,yi]=r[i],[xj,yj]=r[j];if((yi>pt[1])!==(yj>pt[1])&&pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi)ins=!ins}return ins}
+function segD(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],L=dx*dx+dy*dy;let t=L?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/L:0;t=Math.max(0,Math.min(1,t));return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)}
+function lineD(p,pts){let m=1e9;for(let i=1;i<pts.length;i++)m=Math.min(m,segD(p,pts[i-1],pts[i]));return m}
+function streetRes(e){
+  return e.inc?{c:'ok',t:'Можно парковаться',s:`${e.street}: граница зоны ${e.zone}, ${e.note}`}
+              :{c:'no',t:'Здесь нельзя',s:`${e.street}: ${e.note}. Встань на улице внутри зоны`};
+}
+function check(lat,lon){
+  const p=xy(lat,lon);
+  const inZ=[...new Set(zones.filter(z=>inRing(p,z.ring)).map(z=>z.zone))];
+  let best=null;for(const e of edges){const d=lineD(p,e.pts);if(!best||d<best.d)best={...e,d}}
+  if(best&&best.d<=EDGE_M){
+    if(best.inc!==null)return streetRes(best);
+    return{c:'warn',t:'Граница зоны',s:'Рядом край зоны. Проверь знаки на месте'};
+  }
+  if(inZ.length)return{c:'ok',t:'Можно парковаться',s:'Зона '+inZ.join(' и ')};
+  let d=1e9;for(const z of zones)d=Math.min(d,lineD(p,z.ring));
+  return{c:'no',t:'Вне зоны',s:'До ближайшей зоны около '+(d<1000?Math.round(d/10)*10+' м':(d/1000).toFixed(1)+' км')};
+}
+
+const map=L.map('map',{zoomControl:false,attributionControl:true});
+map.attributionControl.setPrefix(false);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+const ps=L.imageOverlay(BASEMAP,BASE_BOUNDS,{attribution:'Карта: Паркинг сервис'});
+const layers={osm,ps};let base=null;
+function setBase(b){for(const k in layers)if(map.hasLayer(layers[k]))map.removeLayer(layers[k]);base=b;layers[b].addTo(map);layers[b].bringToBack();$('layer').classList.toggle('on',b==='ps')}
+function watch(layer,next){let ok=0,err=0;layer.on('tileload',()=>ok++);layer.on('tileerror',()=>{err++;if(!ok&&err>=4&&base===layer._name)setBase(next)})}
+osm._name='osm';watch(osm,'ps');
+
+const $=id=>document.getElementById(id);
+setBase('osm');
+const zb=L.geoJSON(ZONES,{filter:f=>f.properties.kind==='zone'}).getBounds();
+map.setView(zb.getCenter(),15);
+try{
+L.geoJSON(ZONES,{filter:f=>f.properties.kind==='zone',interactive:false,style:f=>f.properties.zone==='1.2'?{color:'#d93a3a',weight:2.5,fillColor:'#d93a3a',fillOpacity:.16}:{color:'#2a8fd6',weight:2,fillColor:'#3ba3f0',fillOpacity:.22}}).addTo(map);
+for(const f of ZONES.features){
+  const p=f.properties;if(p.kind!=='boundary'||p.included===null)continue;
+  const ll=f.geometry.coordinates.map(c=>[c[1],c[0]]);
+  const col=p.zone==='1.2'?'#c4202e':'#1f7fc9';
+  L.polyline(ll,p.included?{color:col,weight:5,opacity:.9,lineCap:'round',interactive:false}:{color:'#5d6b7a',weight:4,opacity:.85,dashArray:'1 8',lineCap:'round',interactive:false}).addTo(map);
+  const hit=L.polyline(ll,{weight:26,opacity:0,bubblingMouseEvents:false}).addTo(map);
+  hit.on('click',ev=>showStreet({street:p.street,inc:p.included,zone:p.zone,note:p.note||''},ev.latlng));
+}
+}catch(err){console.error('zone layers failed',err)}
+
+const sheet=$('sheet');
+const tools=$('tools');
+function place(){const top=sheet.getBoundingClientRect().top,h=tools.offsetHeight||106;document.documentElement.style.setProperty('--tools-top',Math.max(70,Math.round(top-h-12))+'px')}
+const ro=new ResizeObserver(place);ro.observe(sheet);ro.observe(document.documentElement);
+addEventListener('resize',place);addEventListener('orientationchange',()=>setTimeout(place,300));addEventListener('pageshow',place);
+if(window.visualViewport)visualViewport.addEventListener('resize',place);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(place);
+requestAnimationFrame(place);setTimeout(place,500);setTimeout(place,1500);place();
+const pad=()=>({paddingTopLeft:[16,60],paddingBottomRight:[70,sheet.offsetHeight+40]});
+map.fitBounds(zb,pad());
+
+let me=null,meAcc=null,probe=null,lastPos=null,mode='gps';
+function show(r,src){sheet.className=r.c||'';$('title').textContent=r.t;$('sub').textContent=r.s;$('src').textContent=src;requestAnimationFrame(place)}
+function meIcon(){return L.divIcon({className:'',iconSize:[44,44],iconAnchor:[22,22],html:'<svg width="44" height="44" viewBox="0 0 44 44"><circle class="me-halo" cx="22" cy="22" r="14" fill="#2f6fde"/><circle cx="22" cy="22" r="8" fill="#2f6fde" stroke="#fff" stroke-width="3"/></svg>'})}
+function showGps(){
+  if(!lastPos)return;const{latitude:la,longitude:lo,accuracy:a}=lastPos.coords;
+  show(check(la,lo),'Ты здесь · точность ±'+Math.round(a)+' м');
+}
+function onPos(pos){
+  lastPos=pos;const ll=[pos.coords.latitude,pos.coords.longitude];
+  if(!me){meAcc=L.circle(ll,{radius:pos.coords.accuracy,color:'#2f6fde',weight:1,opacity:.4,fillOpacity:.08,interactive:false}).addTo(map);me=L.marker(ll,{icon:meIcon(),interactive:false,keyboard:false}).addTo(map);if(mode==='gps')map.setView(ll,17)}
+  else{me.setLatLng(ll);meAcc.setLatLng(ll).setRadius(pos.coords.accuracy)}
+  if(mode==='gps')showGps();
+}
+let watchId=null,denied=false,retryT=null;
+function onErr(e){
+  if(e&&e.code===1)denied=true;
+  if(lastPos)return;
+  if(mode!=='gps')return;
+  if(denied)show({c:'',t:'Нет доступа к месту',s:'Айфон не даёт сайту координаты. Проверь: Настройки → Конфиденциальность и безопасность → Службы геолокации → Сайты Safari → «При использовании», и Настройки → Приложения → Safari → Геопозиция → «Спрашивать». Потом нажми «Где я»'},'Геопозиция запрещена');
+  else if(!navigator.geolocation)show({c:'',t:'Нет геопозиции',s:'Этот браузер не даёт координаты. Нажми на карту, чтобы проверить точку'},'Геопозиция недоступна');
+  else{show({c:'',t:'Ищу, где ты…',s:'Жду сигнал GPS. Если долго, выйди на открытое место или нажми «Где я»'},'Геопозиция');
+    if(!denied){clearTimeout(retryT);retryT=setTimeout(startGeo,4000)}}
+}
+function startGeo(){
+  if(!navigator.geolocation){onErr();return}
+  try{
+    navigator.geolocation.getCurrentPosition(onPos,onErr,{enableHighAccuracy:false,maximumAge:120000,timeout:10000});
+    if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+    watchId=navigator.geolocation.watchPosition(p=>{denied=false;onPos(p)},onErr,{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+  }catch(e){onErr()}
+}
+startGeo();
+
+const probeIcon=L.divIcon({className:'',iconSize:[30,40],iconAnchor:[15,38],html:'<svg width="30" height="40" viewBox="0 0 30 40"><path d="M15 39s13-13.4 13-23A13 13 0 0 0 2 16c0 9.6 13 23 13 23Z" fill="#172433"/><circle cx="15" cy="15" r="5" fill="#fff"/></svg>'});
+function showStreet(e,latlng){
+  mode='probe';
+  if(!probe)probe=L.marker(latlng,{icon:probeIcon,interactive:false,keyboard:false}).addTo(map);else probe.setLatLng(latlng);
+  show(streetRes(e),'Граничная улица');$('back').hidden=false;
+}
+map.on('click',ev=>{
+  mode='probe';
+  if(!probe)probe=L.marker(ev.latlng,{icon:probeIcon,interactive:false,keyboard:false}).addTo(map);else probe.setLatLng(ev.latlng);
+  show(check(ev.latlng.lat,ev.latlng.lng),'Точка на карте');$('back').hidden=false;
+});
+function backToMe(){
+  mode='gps';$('back').hidden=true;if(probe){map.removeLayer(probe);probe=null}
+  if(lastPos){map.setView([lastPos.coords.latitude,lastPos.coords.longitude],17);showGps()}else{map.fitBounds(zb,pad());denied=false;startGeo();onErr()}
+}
+$('me').onclick=backToMe;$('back').onclick=backToMe;
+$('layer').onclick=()=>setBase(base==='ps'?'osm':'ps');
+}
+</script>
+</body>
+</html>
